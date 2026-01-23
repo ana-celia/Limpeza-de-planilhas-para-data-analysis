@@ -5,13 +5,11 @@ import re
 import unicodedata
 import csv
 
-# --- CONFIGURAÇÕES ---
-ARQUIVO_ENTRADA = 'tab_orig_col_iniciais_remov.csv'  # Nome do seu arquivo CSV
-PASTA_BASE = '/Users/anaceliabaiaaraujo/Documents/TCC de tads'  # Atualize seu caminho
-ENCODING = 'utf-8'  # Ou 'latin-1' se tiver problemas
+ARQUIVO_ENTRADA = 'tab_orig_col_iniciais_remov.csv'  
+PASTA_BASE = '/Users/anaceliabaiaaraujo/Documents/TCC de tads'  #nome do caminho
+ENCODING = 'utf-8'   
 
-# Mapeamento dos nomes das colunas do seu CSV para os nomes do script do TCC
-# Vamos remover acentos dos nomes das colunas também
+# Remover acentos dos nomes das colunas
 MAPEAMENTO_COLUNAS = {
     '#': 'id',
     'Ano Letivo de Previsão de Conclusão': 'ano_prev_conc',
@@ -35,11 +33,7 @@ MAPEAMENTO_COLUNAS = {
     'Período de Ingresso': 'periodo_ingres'
 }
 
-def detectar_delimitador(caminho_arquivo, encoding='utf-8'):
-    """
-    Detecta automaticamente o delimitador usado em um arquivo CSV
-    Tenta os delimitadores mais comuns: ',', ';', '\t', '|'
-    """
+def detectar_delimitador(caminho_arquivo, encoding='utf-8'): #Detecta automaticamente o delimitador usado dos delimitadores mais comuns: ',', ';', '\t', '|'
     delimitadores = [',', ';', '\t', '|']
     melhor_delimitador = ','
     melhor_contagem = 0
@@ -83,9 +77,6 @@ def detectar_delimitador(caminho_arquivo, encoding='utf-8'):
     return melhor_delimitador
 
 def ler_arquivo_com_delimitador_automatico(caminho_arquivo, encoding='utf-8'):
-    """
-    Lê um arquivo CSV detectando automaticamente o delimitador
-    """
     delimitador = detectar_delimitador(caminho_arquivo, encoding)
     
     try:
@@ -121,10 +112,8 @@ def normalizar_nome_coluna(nome_coluna):
     nome_normalizado = nome_sem_acentos.strip()
     return nome_normalizado
 
-def limpar_e_preparar_dados():
-    """Lê, limpa e prepara os dados para importação no PostgreSQL"""
+def limpar_e_preparar_dados(): # prepara os dados para importação no PostgreSQL
     
-    # Configuração dos caminhos
     pasta = Path(PASTA_BASE)
     caminho_entrada = pasta / ARQUIVO_ENTRADA
     
@@ -154,7 +143,7 @@ def limpar_e_preparar_dados():
         print(f"ERRO: Formato de arquivo não suportado: {extensao}")
         print("Use .csv, .xlsx ou .xls")
         return None, None
-    
+    # Leitura do arquivo original
     print(f"Dimensões originais: {df.shape[0]} linhas, {df.shape[1]} colunas")
     print(f"Colunas originais: {list(df.columns)}")
     
@@ -163,13 +152,13 @@ def limpar_e_preparar_dados():
     df.columns = [normalizar_nome_coluna(col) for col in df.columns]
     print(f"Colunas normalizadas: {list(df.columns)}")
     
-    # Normalizar também o mapeamento de colunas
+    # Normalizar o mapeamento de colunas
     mapeamento_normalizado = {}
     for col_orig, col_nova in MAPEAMENTO_COLUNAS.items():
         col_orig_normalizada = normalizar_nome_coluna(col_orig)
         mapeamento_normalizado[col_orig_normalizada] = col_nova
     
-    # Gerar relatório inicial
+    # Gerar relatório inicial do arquivo original antes da limpeza
     print("\n" + "="*60)
     print("RELATÓRIO INICIAL DOS DADOS (ANTES DA LIMPEZA)")
     print("="*60)
@@ -231,7 +220,7 @@ def limpar_e_preparar_dados():
         print(f"Colunas disponíveis: {list(df.columns)}")
         print("Continuando com todas as colunas disponíveis...")
     
-    # 3. Tratar colunas numéricas BR (vírgula decimal) para formato internacional
+    # Tratar colunas numéricas BR (decimal vírgula) para formato internacional
     if 'renda_per_cpta' in df.columns:
         print("Convertendo renda_per_cpta para formato numérico internacional...")
         df['renda_per_cpta'] = df['renda_per_cpta'].astype(str).str.replace(',', '.')
@@ -245,7 +234,7 @@ def limpar_e_preparar_dados():
         # Convertemos para numérico. O 'coerce' transformará o que ainda for erro em nulo
         df['ira'] = pd.to_numeric(df['ira'], errors='coerce')
     
-    # 4. Tratar colunas de datas
+    # Tratar colunas de datas
     colunas_data = ['data_defesa_tcc', 'data_integr']
     for col in colunas_data:
         if col in df.columns:
@@ -259,14 +248,14 @@ def limpar_e_preparar_dados():
                 except:
                     print(f"Não foi possível converter {col} para data")
     
-    # 5. Tratar colunas inteiras
+    # Tratar colunas inteiras
     colunas_inteiro = ['ano_prev_conc', 'ano_conc', 'ano_ingresso', 'mun_resid_ibge', 
                       'naturalid_ibge', 'periodo_ingres']
     for col in colunas_inteiro:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors='coerce').astype('Int64')
     
-    # 6. Tratar colunas de texto - remover acentos e padronizar
+    # Tratar colunas de texto - remover acentos e padronizar
     colunas_texto = ['forma_ingresso', 'sexo', 'situacao_curso', 'situacao_periodo',
                     'raca', 'turno', 'cidade', 'estado', 'pais_origem']
     
@@ -281,7 +270,6 @@ def limpar_e_preparar_dados():
             # Substituir valores nulos
             df[col] = df[col].replace(['Nan', 'None', 'Null', 'Na', 'N/A', 'NaN', 'nan'], None)
     
-    # 7. Padronizar situação_curso conforme TCC
     # Primeiro normalizar os valores (remover acentos)
     if 'situacao_curso' in df.columns:
         df['situacao_curso'] = df['situacao_curso'].apply(remover_acentos)
@@ -293,7 +281,7 @@ def limpar_e_preparar_dados():
         'Trancado': 'Trancado',
         'Formado': 'Formado',
         'Concluido': 'Formado',
-        'Evasão': 'Evasão',  # Note que este tem acento no valor, mas a chave não
+        'Evasão': 'Evasão',  
         'Evasao': 'Evasão',
         'Cancelado': 'Cancelado',
         'Cancelamento Compulsorio': 'Cancelamento Compulsório',
@@ -311,7 +299,7 @@ def limpar_e_preparar_dados():
     if 'situacao_curso' in df.columns:
         df['situacao_curso'] = df['situacao_curso'].map(mapeamento_sem_acentos).fillna(df['situacao_curso'])
     
-    # 8. Salvar arquivo limpo
+    # Salvar arquivo limpo
     nome_saida = caminho_entrada.stem + '_limpo2.csv'
     caminho_saida = pasta / nome_saida
     
